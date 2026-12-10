@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Menu, X, ArrowUpRight, Sun } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client";
+import { useSiteData } from "@/components/layout/SiteDataProvider";
 
 const defaultNavLinks = [
   { label: "Home", href: "/" },
@@ -16,26 +16,6 @@ const defaultNavLinks = [
   { label: "Contact", href: "/contact" },
 ];
 
-type BrandingSettings = {
-  business_name: string | null;
-  tagline: string | null;
-  logo_url: string | null;
-};
-
-type CustomPage = {
-  title: string;
-  slug: string;
-  nav_label: string | null;
-  show_in_navigation: boolean;
-  is_published: boolean;
-  sort_order: number;
-};
-
-type NavLink = {
-  label: string;
-  href: string;
-};
-
 export default function Navbar({
   transparent = false,
 }: {
@@ -43,95 +23,13 @@ export default function Navbar({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const [branding, setBranding] = useState<BrandingSettings>({
-    business_name: null,
-    tagline: null,
-    logo_url: null,
-  });
+  const { branding, customLinks } = useSiteData();
 
-  const [customLinks, setCustomLinks] = useState<NavLink[]>([]);
+  const businessName =
+    branding.business_name?.trim() || "NuelSun Energy";
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadWebsiteData() {
-      const supabase = createClient();
-
-      const [brandingResult, pagesResult] = await Promise.all([
-        supabase
-          .from("site_settings")
-          .select("business_name, tagline, logo_url")
-          .limit(1)
-          .maybeSingle(),
-
-        supabase
-          .from("site_pages")
-          .select(
-            "title, slug, nav_label, show_in_navigation, is_published, sort_order"
-          )
-          .eq("is_published", true)
-          .eq("show_in_navigation", true)
-          .order("sort_order", { ascending: true }),
-      ]);
-
-      if (!isMounted) return;
-
-      if (brandingResult.error) {
-        console.error(
-          "Unable to load website branding:",
-          brandingResult.error
-        );
-      } else if (brandingResult.data) {
-        setBranding(brandingResult.data);
-      }
-
-      if (pagesResult.error) {
-        console.error(
-          "Unable to load website navigation pages:",
-          pagesResult.error
-        );
-        return;
-      }
-
-      if (pagesResult.data) {
-        // These routes already have dedicated public pages.
-        const reservedSlugs = [
-          "about",
-          "services",
-          "projects",
-          "contact",
-          "booking",
-          "admin",
-          "login",
-        ];
-
-        const existingHrefs = defaultNavLinks.map((link) => link.href);
-
-        const links = (pagesResult.data as CustomPage[])
-          .filter(
-            (page) =>
-              page.slug &&
-              !reservedSlugs.includes(page.slug.toLowerCase()) &&
-              !existingHrefs.includes(`/${page.slug}`)
-          )
-          .map((page) => ({
-            label: page.nav_label?.trim() || page.title,
-            href: `/${page.slug}`,
-          }));
-
-        setCustomLinks(links);
-      }
-    }
-
-    loadWebsiteData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const businessName = branding.business_name?.trim() || "SOLARENERGY";
-  const tagline = branding.tagline?.trim() || "POWERING YOUR FUTURE";
+  const tagline =
+    branding.tagline?.trim() || "POWERING YOUR FUTURE";
 
   const navLinks = [...defaultNavLinks, ...customLinks];
 

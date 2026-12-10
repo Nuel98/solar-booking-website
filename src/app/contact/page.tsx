@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useForm } from "react-hook-form";
@@ -31,10 +31,23 @@ const contactSchema = z.object({
 
 type ContactFormData = z.infer<typeof contactSchema>;
 
+type BusinessProfile = {
+  contact_email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  address: string | null;
+  service_areas: string | null;
+};
+
 export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  const [businessProfile, setBusinessProfile] =
+    useState<BusinessProfile | null>(null);
+
+  const [profileLoading, setProfileLoading] = useState(true);
 
   const {
     register,
@@ -45,6 +58,55 @@ export default function ContactPage() {
     resolver: zodResolver(contactSchema),
   });
 
+  // Load business contact information from Supabase
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadBusinessProfile() {
+      try {
+        const supabase = createClient();
+
+        const { data, error } = await supabase
+          .from("site_settings")
+          .select(
+            "contact_email, phone, whatsapp, address, service_areas"
+          )
+          .limit(1)
+          .maybeSingle();
+
+        if (error) {
+          throw error;
+        }
+
+        if (isMounted && data) {
+          setBusinessProfile(data);
+        }
+      } catch (error) {
+        console.error(
+          "Unable to load business profile:",
+          error
+        );
+      } finally {
+        if (isMounted) {
+          setProfileLoading(false);
+        }
+      }
+    }
+
+    loadBusinessProfile();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Format WhatsApp number
+  const whatsappNumber = businessProfile?.whatsapp?.replace(
+    /[^0-9]/g,
+    ""
+  );
+
+  // Submit contact enquiry
   const onSubmit = async (data: ContactFormData) => {
     setIsSubmitting(true);
     setSubmitError("");
@@ -82,9 +144,11 @@ export default function ContactPage() {
   return (
     <SiteLayout>
       <main className="bg-[#F5F7F5]">
+
         {/* Hero */}
         <section className="relative overflow-hidden bg-[#102B46] px-6 pb-24 pt-36 md:pb-32 md:pt-44">
           <div className="absolute -right-20 -top-20 h-80 w-80 rounded-full bg-[#174F43] opacity-40 blur-3xl" />
+
           <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-[#B9E769] opacity-10 blur-3xl" />
 
           <div className="relative mx-auto max-w-7xl">
@@ -110,11 +174,11 @@ export default function ContactPage() {
           </div>
         </section>
 
-        {/* Contact content */}
+        {/* Contact Content */}
         <section className="px-6 py-20 md:py-28">
           <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.8fr_1.2fr]">
 
-            {/* Contact information */}
+            {/* Contact Information */}
             <motion.div
               initial={{ opacity: 0, x: -25 }}
               whileInView={{ opacity: 1, x: 0 }}
@@ -136,53 +200,120 @@ export default function ContactPage() {
               </p>
 
               <div className="space-y-5">
+
+                {/* Email Enquiries */}
                 <div className="flex gap-5 rounded-2xl bg-white p-6">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#B9E769]/30 text-[#174F43]">
                     <Mail size={23} />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="mb-2 font-bold text-[#102B46]">
                       Email Enquiries
                     </h3>
-                    <p className="text-sm leading-6 text-gray-600">
-                      Use the contact form to send us your enquiry.
-                    </p>
+
+                    {profileLoading ? (
+                      <p className="text-sm text-gray-500">
+                        Loading contact information...
+                      </p>
+                    ) : businessProfile?.contact_email ? (
+                      <a
+                        href={`mailto:${businessProfile.contact_email}`}
+                        className="break-all text-sm text-gray-600 transition hover:text-[#174F43]"
+                      >
+                        {businessProfile.contact_email}
+                      </a>
+                    ) : (
+                      <p className="text-sm leading-6 text-gray-600">
+                        Use the contact form to send us your enquiry.
+                      </p>
+                    )}
                   </div>
                 </div>
 
+                {/* Phone Enquiries */}
                 <div className="flex gap-5 rounded-2xl bg-white p-6">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#B9E769]/30 text-[#174F43]">
                     <Phone size={23} />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="mb-2 font-bold text-[#102B46]">
                       Phone Enquiries
                     </h3>
-                    <p className="text-sm leading-6 text-gray-600">
-                      Contact details will be added when the business
-                      profile is configured.
-                    </p>
+
+                    {profileLoading ? (
+                      <p className="text-sm text-gray-500">
+                        Loading contact information...
+                      </p>
+                    ) : businessProfile?.phone ? (
+                      <a
+                        href={`tel:${businessProfile.phone}`}
+                        className="text-sm text-gray-600 transition hover:text-[#174F43]"
+                      >
+                        {businessProfile.phone}
+                      </a>
+                    ) : (
+                      <p className="text-sm leading-6 text-gray-600">
+                        Please use our online contact form.
+                      </p>
+                    )}
+
+                    {whatsappNumber && (
+                      <a
+                        href={`https://wa.me/${whatsappNumber}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 block text-sm font-semibold text-[#174F43] hover:underline"
+                      >
+                        Chat with us on WhatsApp
+                      </a>
+                    )}
                   </div>
                 </div>
 
+                {/* Service Location */}
                 <div className="flex gap-5 rounded-2xl bg-white p-6">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#B9E769]/30 text-[#174F43]">
                     <MapPin size={23} />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="mb-2 font-bold text-[#102B46]">
                       Service Location
                     </h3>
-                    <p className="text-sm leading-6 text-gray-600">
-                      Our service areas and business address will be
-                      displayed here once configured.
-                    </p>
+
+                    {profileLoading ? (
+                      <p className="text-sm text-gray-500">
+                        Loading location information...
+                      </p>
+                    ) : (
+                      <>
+                        {businessProfile?.address && (
+                          <p className="text-sm leading-6 text-gray-600">
+                            {businessProfile.address}
+                          </p>
+                        )}
+
+                        {businessProfile?.service_areas && (
+                          <p className="mt-2 text-sm leading-6 text-gray-600">
+                            <strong>Service Areas:</strong>{" "}
+                            {businessProfile.service_areas}
+                          </p>
+                        )}
+
+                        {!businessProfile?.address &&
+                          !businessProfile?.service_areas && (
+                            <p className="text-sm leading-6 text-gray-600">
+                              Contact us to confirm our service locations.
+                            </p>
+                          )}
+                      </>
+                    )}
                   </div>
                 </div>
 
+                {/* Consultation */}
                 <div className="flex gap-5 rounded-2xl bg-white p-6">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#B9E769]/30 text-[#174F43]">
                     <Clock size={23} />
@@ -192,12 +323,14 @@ export default function ContactPage() {
                     <h3 className="mb-2 font-bold text-[#102B46]">
                       Consultation
                     </h3>
+
                     <p className="text-sm leading-6 text-gray-600">
                       You can request a consultation through our
                       online booking page.
                     </p>
                   </div>
                 </div>
+
               </div>
 
               <Link
@@ -209,7 +342,7 @@ export default function ContactPage() {
               </Link>
             </motion.div>
 
-            {/* Contact form */}
+            {/* Contact Form */}
             <motion.div
               initial={{ opacity: 0, x: 25 }}
               whileInView={{ opacity: 1, x: 0 }}
@@ -373,7 +506,10 @@ export default function ContactPage() {
                     disabled={isSubmitting}
                     className="inline-flex w-full items-center justify-center gap-3 rounded-full bg-[#102B46] px-8 py-4 font-semibold text-white transition hover:bg-[#174F43] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {isSubmitting ? "Sending Enquiry..." : "Submit Enquiry"}
+                    {isSubmitting
+                      ? "Sending Enquiry..."
+                      : "Submit Enquiry"}
+
                     <Send size={18} />
                   </button>
                 </form>
@@ -407,6 +543,7 @@ export default function ContactPage() {
             </Link>
           </div>
         </section>
+
       </main>
     </SiteLayout>
   );
